@@ -15,6 +15,7 @@ Hermes install on their own machine. Commands assume macOS or Linux locally.
    │ Hermes desktop app        │               │ Hermes agent (installed here)    │
    │  ├ DO MCP  (account mgmt) │  SSH/tailnet  │  ├ inference key ONLY            │
    │  ├ Porkbun MCP (DNS)      │ ────────────► │  ├ hermes-webui  :8787 (0.0.0.0) │
+   │  ├ dashboard   :9119 (tailnet)   │
    │  └ DO PAT, Porkbun keys   │               │  ├ Headscale   127.0.0.1:8080    │
    │                           │               │  └ Caddy        :443 (TLS)       │
    └───────────────────────────┘               └──────────────────────────────────┘
@@ -46,7 +47,7 @@ Throughout, replace:
 | Droplet size | `s-1vcpu-2gb` if you can; `s-1vcpu-1gb` works | 1 GB **requires** the swap step (Part 4) or installs thrash |
 | Image | Ubuntu 24.04 LTS | what this guide was built on |
 | Region | nearest to you | latency to the tailnet |
-| Auth | SSH key only, no passwords | Part 4 disables password auth anyway |
+| Auth | SSH key only, no passwords | Part 3 disables password auth anyway |
 | Backups | enable | ~20% of droplet cost, cheap insurance |
 
 You need **two different DigitalOcean credentials** — do not conflate them:
@@ -255,6 +256,7 @@ sudo apt-get -y install caddy
 
 ```
 <SUBDOMAIN>.<DOMAIN> {
+    encode zstd gzip
     reverse_proxy 127.0.0.1:8080
 }
 ```
@@ -489,8 +491,7 @@ Install two App Store apps:
 | Tailscale | the WireGuard client | `apps.apple.com/app/tailscale/id1470499037` |
 | Hermes Conduit | native iPhone/iPad/Apple Watch client for the Hermes dashboard | `apps.apple.com/us/app/hermes-conduit/id6790977764` |
 
-*(Hermes Agent ≥ 0.22.3 required for the dashboard path; the droplet this guide was
-built against runs ≥ 0.23.5.)*
+*(The droplet this guide was last built against ran Hermes Agent 0.23.5.)*
 
 **11a. Dashboard config.** On the droplet (never hand-edit `config.yaml`):
 
@@ -632,7 +633,7 @@ Instead: write a script locally, `scp` it to the host, `chmod 700`, and run it w
 interactive (`-t`) SSH session so a hidden `read -s` prompt takes the secret:
 
 ```bash
-ssh -t deploy@<DROPLET_IP> 'bash ~/add-key.sh'
+ssh -t deploy@<TAILNET_IP> 'bash ~/add-key.sh'
 ```
 
 Scripts should be idempotent (strip the old line, append the new, atomic write),
@@ -654,8 +655,8 @@ verification — a live agent turn, not just `/health`.
 - **Update the agent:** `hermes update` on the droplet — but do it **without** a shell
   `timeout` wrapper (a timeout can kill `npm ci` mid-install). Detach it and tail a log:
   ```bash
-  ssh deploy@<DROPLET_IP> 'setsid nohup bash -c "exec hermes update" > /tmp/hupd.log 2>&1 < /dev/null &'
-  ssh deploy@<DROPLET_IP> 'tail -20 /tmp/hupd.log'
+  ssh deploy@<TAILNET_IP> 'setsid nohup bash -c "exec hermes update" > /tmp/hupd.log 2>&1 < /dev/null &'
+  ssh deploy@<TAILNET_IP> 'tail -20 /tmp/hupd.log'
   ```
 - **Never pipe a long remote command through `tail`** — it buffers until exit, giving
   you zero visibility while it runs.

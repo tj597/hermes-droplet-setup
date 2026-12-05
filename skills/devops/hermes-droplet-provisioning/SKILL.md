@@ -212,6 +212,7 @@ ssh deploy@<DROPLET_IP> "cd /tmp && \
 
 ```
 <SUBDOMAIN>.<DOMAIN> {
+    encode zstd gzip
     reverse_proxy 127.0.0.1:8080
 }
 ```
@@ -450,7 +451,9 @@ supported by that project, but Conduit + the dashboard is the current path.)*
   slower than systemd's start-limit window, so it loops silently. Fix by installing
   `pyyaml` + `cryptography` into the store python and pointing `HERMES_WEBUI_PYTHON` at
   `~/.hermes/tools/python-3.14*/bin/python3` (spelled exactly `python3`). Full detail in
-  `hermes-webui-remote-access`. This **recurs after every `hermes update`**.
+  `hermes-webui-remote-access`. Step 10 installs these upfront, so a fresh build skips
+  this; it can still **recur after every `hermes update`** that re-extracts
+  `~/.hermes/tools/` — re-run the install if it does.
 
 ## Verification
 
