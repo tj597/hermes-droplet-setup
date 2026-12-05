@@ -460,6 +460,13 @@ Whatever the agent claims is unverified until this passes:
 - `curl http://<TAILNET_IP>:8787/health` **from a client** → 200
 - `curl -o /dev/null -w '%{http_code}' http://<TAILNET_IP>:8787/` → 302 to `/login` (auth enforced)
 - `systemctl --user is-active hermes-webui` → `active`; `loginctl show-user deploy | grep Linger` → `yes`
+- Dashboard from a client over the tailnet: `curl -s http://<TAILNET_IP>:9119/api/status` →
+  JSON with `"auth_required": true` and `"auth_providers": ["basic"]`
+- Real dashboard login POST (the only credential proof):
+  `curl -o /dev/null -w '%{http_code}' -X POST http://<TAILNET_IP>:9119/auth/password-login -H 'Content-Type: application/json' -d '{"provider":"basic","username":"<user>","password":"<pw>","next":""}'`
+  → 200 (401 = bad credentials; 422 = missing `provider` field)
+- Management path: `ssh deploy@<TAILNET_IP> 'echo tailnet-ssh-ok'` → `tailnet-ssh-ok`
+  (public SSH is closed after step 9b)
 - **An actual agent turn:** `hermes -z "what host are you on and which model?"` → a real
   answer. An up WebUI with no credentials replies "not connected to any AI provider yet";
   `/health` alone proves nothing.

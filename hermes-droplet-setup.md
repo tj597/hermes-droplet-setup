@@ -586,7 +586,7 @@ supported by that project, but Conduit + the dashboard is the current path.)*
 
 ```bash
 # 1. WebUI healthy, local
-ssh deploy@<DROPLET_IP> 'curl -s http://127.0.0.1:8787/health'      # {"status":"ok",...}
+ssh deploy@<TAILNET_IP> 'curl -s http://127.0.0.1:8787/health'      # {"status":"ok",...}
 
 # 2. Reachable from a CLIENT over the tailnet (not from the server)
 curl -s http://<TAILNET_IP>:8787/health
@@ -595,11 +595,26 @@ curl -s http://<TAILNET_IP>:8787/health
 curl -s -o /dev/null -w '%{http_code}\n' http://<TAILNET_IP>:8787/   # 302 → /login (good)
 
 # 4. Service + linger
-systemctl --user is-active hermes-webui.service                      # active
-loginctl show-user deploy | grep Linger                              # Linger=yes
+ssh deploy@<TAILNET_IP> 'export XDG_RUNTIME_DIR=/run/user/$(id -u); \
+  systemctl --user is-active hermes-webui.service'                   # active
+ssh deploy@<TAILNET_IP> 'loginctl show-user deploy | grep Linger'    # Linger=yes
 
-# 5. An actual agent turn — the only test that proves credentials work
-ssh deploy@<DROPLET_IP> 'export PATH="$HOME/.local/bin:$PATH"; hermes -z "what host are you on and which model?"'
+# 5. Dashboard reachable from a client over the tailnet, auth gated
+curl -s http://<TAILNET_IP>:9119/api/status | \
+  python3 -c 'import json,sys;d=json.load(sys.stdin);print(d["auth_required"], d["auth_providers"])'
+# → True ['basic']
+
+# 6. Real dashboard login POST — the only credential proof
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://<TAILNET_IP>:9119/auth/password-login \
+  -H 'Content-Type: application/json' \
+  -d '{"provider":"basic","username":"<user>","password":"<pw>","next":""}'
+# → 200 ; 401 = bad credentials ; 422 = missing "provider" field
+
+# 7. Management path — public SSH is closed, everything goes over the tailnet
+ssh deploy@<TAILNET_IP> 'echo tailnet-ssh-ok'                        # tailnet-ssh-ok
+
+# 8. An actual agent turn — the only test that proves credentials work
+ssh deploy@<TAILNET_IP> 'export PATH="$HOME/.local/bin:$PATH"; hermes -z "what host are you on and which model?"'
 ```
 
 An up WebUI with no provider credentials answers `hermes -z` with "not connected to
