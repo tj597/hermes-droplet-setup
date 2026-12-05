@@ -105,7 +105,8 @@ hermes config set mcp_servers.porkbun.enabled true
 
 Then HUMAN: have the user run `scripts/add-env-secret.sh` for each key over a
 `terminal` SSH-style session (`-t` so the hidden `read -s` prompt works). Verify with
-`hermes mcp list`. **Completion:** both servers listed and enabled.
+`hermes mcp list`. **Completion:** every server you enabled is listed and enabled —
+DigitalOcean always; Porkbun only if your DNS is on Porkbun.
 
 ### 2. CHECKPOINT — end your turn
 
@@ -378,11 +379,12 @@ hermes plugins install kaishi00/hermes-conduit-notifier --enable   # encrypted p
 ```
 
 HUMAN — the password. It is stored only as a `scrypt$n$r$p$salt$dk` hash. Copy
-`scripts/reset-dashboard-password.py` (from the `hermes-webui-remote-access` skill) to
-the host and run it over `ssh -t` — the user types the password into the hidden prompt,
-the script writes `dashboard.basic_auth.password_hash` via `hermes config set`,
-restarts the dashboard, and proves itself with a real login POST. Never type or accept
-a password in chat.
+`scripts/reset-dashboard-password.py` (shipped in this skill) to the host and run it
+over `ssh -t` with `DASHBOARD_HOST=<TAILNET_IP> DASHBOARD_USER=<username>` in the
+environment — the user types the password into the hidden prompt, the script writes
+`dashboard.basic_auth.password_hash` via `hermes config set`, restarts the dashboard
+(systemd unit, or a tmux fallback), and proves itself with a real login POST. Never
+type or accept a password in chat.
 
 AGENT — systemd user unit `~/.config/systemd/user/hermes-dashboard.service` (the
 absolute `ExecStart` path matters — a non-interactive SSH login has no `~/.local/bin`
@@ -413,9 +415,10 @@ export XDG_RUNTIME_DIR=/run/user/$(id -u)
 systemctl --user daemon-reload && systemctl --user enable --now hermes-dashboard.service
 ```
 
-**Completion:** poll — don't sleep a fixed 6s, startup takes ~10s —
-`curl -s http://127.0.0.1:9119/api/status` → JSON with `"auth_required": true` and
-`"auth_providers": ["basic"]`.
+**Completion:** poll the address the unit actually binds — don't sleep a fixed 6s,
+startup takes ~10s — `curl -s http://<TAILNET_IP>:9119/api/status` → JSON with
+`"auth_required": true` and `"auth_providers": ["basic"]` (`127.0.0.1:9119` refuses:
+the service is not listening there).
 
 HUMAN — the phone. Install **Tailscale** and **Hermes Conduit** from the App Store.
 Join the tailnet (custom coordination server = `https://<SUBDOMAIN>.<DOMAIN>`, after
@@ -468,7 +471,9 @@ Whatever the agent claims is unverified until this passes:
   JSON with `"auth_required": true` and `"auth_providers": ["basic"]`
 - Real dashboard login POST (the only credential proof):
   `curl -o /dev/null -w '%{http_code}' -X POST http://<TAILNET_IP>:9119/auth/password-login -H 'Content-Type: application/json' -d '{"provider":"basic","username":"<user>","password":"<pw>","next":""}'`
-  → 200 (401 = bad credentials; 422 = missing `provider` field)
+  → 200 (401 = bad credentials; 422 = missing `provider` field). This puts the password
+  in shell history — the reset script already proves the login, so only run it if the
+  hash was set another way.
 - Management path: `ssh deploy@<TAILNET_IP> 'echo tailnet-ssh-ok'` → `tailnet-ssh-ok`
   (public SSH is closed after step 9b)
 - **An actual agent turn:** `hermes -z "what host are you on and which model?"` → a real
