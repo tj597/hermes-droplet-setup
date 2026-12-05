@@ -303,6 +303,7 @@ login server points at your Headscale.
 ```bash
 # On the droplet: mint a key (reusable, short expiry)
 KEY=$(sudo headscale preauthkeys create --user <USER_ID> --reusable --expiration 24h | tail -1)
+printf '%s\n' "$KEY"        # the key is NOT printed by the capture above — print it
 ```
 
 `$KEY` lives only in that droplet shell. The macOS GUI join pastes the key by hand;
@@ -531,19 +532,8 @@ hermes config set dashboard.basic_auth.secret <32+ random bytes>
 hermes plugins install kaishi00/hermes-conduit-notifier --enable   # encrypted push notifications
 ```
 
-The password is **not** set here. It is stored only as a `scrypt$n$r$p$salt$dk` hash,
-never plaintext — the reset script shipped in this repo
-(`skills/devops/hermes-droplet-provisioning/scripts/reset-dashboard-password.py`) is the
-only thing that should write it. Copy it over and run it with a TTY — it prompts twice,
-writes the hash with `hermes config set`, restarts the dashboard, and proves itself with
-a real login POST:
-
-```bash
-scp skills/devops/hermes-droplet-provisioning/scripts/reset-dashboard-password.py \
-  deploy@<TAILNET_IP>:~/reset-dashboard-password.py
-ssh -t deploy@<TAILNET_IP> 'DASHBOARD_HOST=<TAILNET_IP> DASHBOARD_USER=<username> \
-  python3 ~/reset-dashboard-password.py'
-```
+The password is **not** set here — step 11c writes only its `scrypt$n$r$p$salt$dk`
+hash, never plaintext.
 
 A non-loopback bind without a working auth provider refuses to start, and `--insecure`
 is a no-op. `dashboard.public_url` must match the typed address **scheme and host
@@ -584,7 +574,20 @@ The absolute `ExecStart` path matters — a non-interactive SSH login has no
 reports a false failure). `127.0.0.1:9119` will *refuse*: the service is not listening
 there.
 
-**11c. Join the tailnet on iOS.** The stock Tailscale app points at Tailscale's own
+**11c. Set the dashboard password.** Copy the reset script shipped in this repo and run
+it with a TTY — it prompts twice (hidden), writes only the `scrypt` hash via
+`hermes config set`, restarts the dashboard unit, and proves itself with a real login
+POST. Run it **after 11b** so it restarts the unit; with no unit present it would start
+a tmux copy that then races `enable --now` for port 9119.
+
+```bash
+scp skills/devops/hermes-droplet-provisioning/scripts/reset-dashboard-password.py \
+  deploy@<TAILNET_IP>:~/reset-dashboard-password.py
+ssh -t deploy@<TAILNET_IP> 'DASHBOARD_HOST=<TAILNET_IP> DASHBOARD_USER=<username> \
+  python3 ~/reset-dashboard-password.py'
+```
+
+**11d. Join the tailnet on iOS.** The stock Tailscale app points at Tailscale's own
 control server by default — you must re-point it at your Headscale:
 
 1. Open Tailscale → tap the profile icon (top-right) → **Settings**.
@@ -596,7 +599,7 @@ control server by default — you must re-point it at your Headscale:
 Do this *after* Part 8, so Headscale is live to answer the login. Confirm the phone
 shows up with `sudo headscale nodes list` on the droplet.
 
-**11d. Pair Conduit.** With Tailscale **connected** (VPN toggle on), sign in with
+**11e. Pair Conduit.** With Tailscale **connected** (VPN toggle on), sign in with
 `http://<TAILNET_IP>:9119`, the username, and the password. Conduit can also pair by
 scanning a QR code or setup link your agent generates.
 

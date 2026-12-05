@@ -100,6 +100,7 @@ them up front, then confirm them back in one block:
 hermes config set mcp_servers.digitalocean.command npx
 hermes config set mcp_servers.digitalocean.args '["-y","@digitalocean/mcp@1.0.70","--services","apps,droplets,accounts,networking"]'
 hermes config set mcp_servers.digitalocean.enabled true
+# Porkbun — ONLY if <DOMAIN> is registered at Porkbun; skip all three lines otherwise.
 hermes config set mcp_servers.porkbun.command npx
 hermes config set mcp_servers.porkbun.args '["-y","@porkbunllc/mcp-server"]'
 hermes config set mcp_servers.porkbun.enabled true
@@ -163,7 +164,21 @@ systemctl restart ssh
 ssh -i ~/.ssh/<key> deploy@<DROPLET_IP> 'sudo -n whoami'   # → root
 ```
 
-If that fails, fix it while you still have the root session. Then install fail2ban.
+If that fails, fix it while you still have the root session. Then install fail2ban and
+pin the policy this runbook assumes (`maxretry 4 / bantime 1h` on port 22):
+
+```bash
+sudo apt-get -y install fail2ban
+sudo tee /etc/fail2ban/jail.local >/dev/null <<'EOF'
+[sshd]
+maxretry = 4
+bantime = 1h
+EOF
+sudo systemctl enable --now fail2ban
+sudo systemctl restart fail2ban
+```
+
+**Completion:** `sudo fail2ban-client status sshd` names the jail.
 
 ### 5. AGENT — swap (MANDATORY on 1 GB)
 
@@ -326,6 +341,11 @@ WantedBy=default.target
 ```
 
 ```bash
+# bootstrap.py's first run detached a server on 8787; kill it or the unit loops on the port
+PID=$(sudo ss -tlnp | grep ':8787' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)
+[ -n "$PID" ] && sudo kill "$PID"
+
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
 systemctl --user daemon-reload && systemctl --user enable --now hermes-webui.service
 sudo loginctl enable-linger deploy   # REQUIRED — else it dies at logout, never starts at boot
 ```
@@ -380,14 +400,6 @@ hermes config set dashboard.basic_auth.secret <32+ random bytes>
 hermes plugins install kaishi00/hermes-conduit-notifier --enable   # encrypted push notifications
 ```
 
-HUMAN — the password. It is stored only as a `scrypt$n$r$p$salt$dk` hash. Copy
-`scripts/reset-dashboard-password.py` (shipped in this skill) to the host and run it
-over `ssh -t` with `DASHBOARD_HOST=<TAILNET_IP> DASHBOARD_USER=<username>` in the
-environment — the user types the password into the hidden prompt, the script writes
-`dashboard.basic_auth.password_hash` via `hermes config set`, restarts the dashboard
-(systemd unit, or a tmux fallback), and proves itself with a real login POST. Never
-type or accept a password in chat.
-
 AGENT — systemd user unit `~/.config/systemd/user/hermes-dashboard.service` (the
 absolute `ExecStart` path matters — a non-interactive SSH login has no `~/.local/bin`
 on PATH):
@@ -421,6 +433,15 @@ systemctl --user daemon-reload && systemctl --user enable --now hermes-dashboard
 startup takes ~10s — `curl -s http://<TAILNET_IP>:9119/api/status` → JSON with
 `"auth_required": true` and `"auth_providers": ["basic"]` (`127.0.0.1:9119` refuses:
 the service is not listening there).
+
+HUMAN — the password. Run this **after the unit exists** (the script restarts the unit;
+with no unit present it would start a tmux copy that races `enable --now` for port 9119).
+It is stored only as a `scrypt$n$r$p$salt$dk` hash: copy
+`scripts/reset-dashboard-password.py` (shipped in this skill) to the host and run it
+over `ssh -t` with `DASHBOARD_HOST=<TAILNET_IP> DASHBOARD_USER=<username>` in the
+environment — the user types the password into the hidden prompt, the script writes
+`dashboard.basic_auth.password_hash` via `hermes config set`, restarts the dashboard,
+and proves itself with a real login POST. Never type or accept a password in chat.
 
 HUMAN — the phone. Install **Tailscale** and **Hermes Conduit** from the App Store.
 Join the tailnet (custom coordination server = `https://<SUBDOMAIN>.<DOMAIN>`, after

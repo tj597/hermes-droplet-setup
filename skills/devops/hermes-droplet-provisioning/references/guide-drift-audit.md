@@ -28,6 +28,7 @@ One read-only SSH batch covers most claims (works with public SSH closed — use
 
 ```bash
 ssh -i ~/.ssh/<key> deploy@<TAILNET_IP> 'export PATH="$HOME/.local/bin:$HOME/.hermes/bin:$PATH"; \
+  export XDG_RUNTIME_DIR=/run/user/$(id -u); \
   headscale version | head -1; sudo headscale users list; sudo ufw status numbered; \
   systemctl --user list-units "hermes*" --no-legend; grep -oE "^[A-Z_]+" ~/.hermes/webui.env; \
   free -h | grep -i swap; sudo cat /etc/caddy/Caddyfile'
@@ -108,11 +109,13 @@ in the installed skill. The public-repo leak grep below catches what you forget.
 ## Verify before committing
 
 ```bash
-# each must match the intended count / emptiness
+# Scope to the artifacts — a repo-wide grep trips on this file and on the
+# documented 100.64.0.x placeholders. Each line must match its stated count.
 GUIDE=hermes-droplet-setup.md; SKILL=skills/devops/hermes-droplet-provisioning/SKILL.md
-grep -c "@digitalocean/mcp@" $GUIDE $SKILL            # 1 + 2
-grep -rn "Hermex" --include="*.md" .                  # only the one-line fallback per artifact
-grep -rn "takchung\|143\.198\|100\.64\.0\." --include="*.md" .   # EMPTY — no real hosts/domains in a public repo
+grep -c "@digitalocean/mcp@" "$GUIDE" "$SKILL"        # 1 + 2
+grep -n "Hermex" "$GUIDE" "$SKILL"                    # exactly one fallback line in each
+grep -nE 'takchung|143\.198\.[0-9]+\.[0-9]+|100\.64\.0\.[0-9]+' \
+  "$GUIDE" "$SKILL" README.md                         # EMPTY — no real hosts/domains in a public repo
 ```
 
 Then read both files end to end. Greps cannot catch broken cross-references — one shipped

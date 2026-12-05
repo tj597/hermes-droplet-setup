@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -56,13 +57,21 @@ def hash_password(password: str) -> str:
     )
 
 
-def hermes(*args: str) -> subprocess.CompletedProcess:
+def base_env() -> dict:
+    """PATH with the Hermes launchers, plus XDG_RUNTIME_DIR for `systemctl --user`."""
     env = dict(os.environ)
     env["PATH"] = (
         f"{os.path.expanduser('~/.local/bin')}:{os.path.expanduser('~/.hermes/bin')}:"
         + env.get("PATH", "")
     )
-    return subprocess.run(["hermes", *args], capture_output=True, text=True, env=env)
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    return env
+
+
+def hermes(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["hermes", *args], capture_output=True, text=True, env=base_env()
+    )
 
 
 def read_password() -> str:
@@ -105,16 +114,22 @@ def wait_for_dashboard(timeout: float = 90.0) -> dict:
 
 def restart_dashboard() -> None:
     """Restart via the systemd unit when present, else the legacy tmux session."""
+    env = base_env()
     run = subprocess.run(
         ["systemctl", "--user", "restart", "hermes-dashboard.service"],
         capture_output=True,
         text=True,
+        env=env,
     )
     if run.returncode == 0:
         return
     subprocess.run(["tmux", "kill-session", "-t", SESSION], capture_output=True)
     time.sleep(1)
-    cmd = f"hermes dashboard --no-open --host {HOST} --port {PORT}"
+    # tmux runs with the login shell's PATH; use the resolved absolute binary.
+    hermes_bin = shutil.which("hermes", path=env["PATH"]) or os.path.expanduser(
+        "~/.local/bin/hermes"
+    )
+    cmd = f"{hermes_bin} dashboard --no-open --host {HOST} --port {PORT}"
     subprocess.run(["tmux", "new-session", "-d", "-s", SESSION, cmd], check=True)
 
 
