@@ -17,7 +17,9 @@ Agent-executable runbook: stand up an always-on Hermes agent on a DigitalOcean d
 reachable from a browser and the Hermes Conduit iPhone app over a self-hosted Headscale tailnet.
 The agent UI is never exposed publicly. This file is the runbook an agent EXECUTES;
 `hermes-droplet-setup.md` is the human-readable companion that explains the why, not just
-the how. It is **not** installed beside this file — fetch it when needed:
+the how. It is **not** installed beside this file — fetch it when needed.
+Maintaining or auditing the pair (drift checks, probe map, review workflow):
+`references/guide-drift-audit.md`.
 
 ```
 web_extract("https://raw.githubusercontent.com/tj597/hermes-droplet-setup/main/hermes-droplet-setup.md")
