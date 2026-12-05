@@ -17,7 +17,11 @@ read -r -s -p "Paste value for $KEY_NAME (hidden): " VALUE; echo
 [ -n "$VALUE" ] || { echo "empty value, aborting" >&2; exit 2; }
 
 # Env files are parsed plainly; reject anything that would corrupt quoting.
-if [[ "$VALUE" == *" "* || "$VALUE" == *'"'* || "$VALUE" == *"'"* || "$VALUE" == *'\\'* ]]; then
+# Note: a quoted pattern like *'\\'* matches TWO literal backslashes (quoted
+# pattern parts match as-is), so the single-backslash pattern is built from a
+# variable instead.
+BS='\'
+if [[ "$VALUE" == *" "* || "$VALUE" == *'"'* || "$VALUE" == *"'"* || "$VALUE" == *"$BS"* ]]; then
   echo "value must not contain spaces, quotes, or backslashes" >&2
   exit 2
 fi
@@ -27,11 +31,12 @@ touch "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 cp -a "$ENV_FILE" "$ENV_FILE.bak.$(date +%Y%m%d-%H%M%S)"
 
-TMP="$(mktemp)"
+TMP="$(mktemp "$(dirname "$ENV_FILE")/.env.XXXXXX")"
+trap 'rm -f "$TMP"' EXIT
 grep -v "^${KEY_NAME}=" "$ENV_FILE" > "$TMP" || true
 printf '%s=%s\n' "$KEY_NAME" "$VALUE" >> "$TMP"
-cat "$TMP" > "$ENV_FILE"
-rm -f "$TMP"
-chmod 600 "$ENV_FILE"
+chmod 600 "$TMP"
+mv -f "$TMP" "$ENV_FILE"
+trap - EXIT
 
 echo "wrote $KEY_NAME to $ENV_FILE"
