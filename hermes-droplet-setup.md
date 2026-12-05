@@ -62,10 +62,11 @@ An inference key will 401 on the account API and vice versa.
 
 ---
 
-## Part 1 — Local Hermes + the two MCP servers
+## Part 1 — Local Hermes + the DO MCP (Porkbun MCP only if it hosts your DNS)
 
 Install Hermes on your laptop, then wire up the DigitalOcean MCP so you can drive
-provisioning by conversation, and the Porkbun MCP so you can create the DNS record.
+provisioning by conversation, and — only if `<DOMAIN>` is registered at Porkbun — the
+Porkbun MCP so you can create the DNS record from here.
 
 ```bash
 # DigitalOcean MCP — apps,droplets,accounts,networking gives you droplet/key/firewall tools
@@ -91,6 +92,9 @@ ships with this repo's skill:
 ```bash
 bash skills/devops/hermes-droplet-provisioning/scripts/add-env-secret.sh DIGITALOCEAN_API_TOKEN
 ```
+
+*(Porkbun-only from here to the restart: skip this block entirely if `<DOMAIN>` is
+registered somewhere else — Part 6 covers the registrar/API route.)*
 
 ```bash
 # Porkbun MCP — 96 tools: domains, DNS, transfers, SSL
@@ -564,21 +568,25 @@ WantedBy=default.target
 
 ```bash
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
-systemctl --user daemon-reload && systemctl --user enable --now hermes-dashboard.service
+systemctl --user daemon-reload
+systemctl --user enable hermes-dashboard.service    # enable, NOT --now — see below
 ```
 
 The absolute `ExecStart` path matters — a non-interactive SSH login has no
-`~/.local/bin` on PATH, and a `tmux`-launched dashboard dies at reboot. Startup takes
-~10s; poll the address the unit actually binds —
-`curl -s http://<TAILNET_IP>:9119/api/status` — rather than sleeping a fixed 6s (which
-reports a false failure). `127.0.0.1:9119` will *refuse*: the service is not listening
-there.
+`~/.local/bin` on PATH. The unit cannot bind a non-loopback address until a working
+auth provider exists, so with no password hash yet `--now` would crash-loop. Enable it
+here; step 11c's `systemctl restart` starts it with the hash in place. Once 11c has
+run, poll the binding address —
+`curl -s http://<TAILNET_IP>:9119/api/status` → `"auth_required": true`,
+`"auth_providers": ["basic"]` — rather than sleeping a fixed 6s (startup takes ~10s;
+`127.0.0.1:9119` refuses: the service does not listen there).
 
 **11c. Set the dashboard password.** Copy the reset script shipped in this repo and run
 it with a TTY — it prompts twice (hidden), writes only the `scrypt` hash via
-`hermes config set`, restarts the dashboard unit, and proves itself with a real login
-POST. Run it **after 11b** so it restarts the unit; with no unit present it would start
-a tmux copy that then races `enable --now` for port 9119.
+`hermes config set`, runs `systemctl --user restart hermes-dashboard.service` (starting
+the unit enabled in 11b), and proves itself with a real login POST. Running it before
+the unit exists would start a tmux copy that races the unit for port 9119 — so 11b
+first, with `enable` and not `--now`.
 
 ```bash
 scp skills/devops/hermes-droplet-provisioning/scripts/reset-dashboard-password.py \

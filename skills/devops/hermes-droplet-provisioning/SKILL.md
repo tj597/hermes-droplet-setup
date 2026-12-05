@@ -253,8 +253,15 @@ sudo headscale users create admin && sudo headscale users list
 
 ### 9. HUMAN — join devices to the tailnet
 
-Mint a key on the droplet (`sudo headscale preauthkeys create --user <ID> --reusable --expiration 24h`),
-then the USER joins each device — the Tailscale GUI login is theirs to do:
+Mint a key on the droplet, then the USER joins each device — the Tailscale GUI login is
+theirs to do. The capture below does **not** print, so `printf` it and copy the value:
+
+```bash
+KEY=$(sudo headscale preauthkeys create --user <ID> --reusable --expiration 24h | tail -1)
+printf '%s\n' "$KEY"
+```
+
+On a Linux CLI client, set `KEY=<paste>` in that client's shell before running:
 
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
@@ -426,22 +433,25 @@ WantedBy=default.target
 
 ```bash
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
-systemctl --user daemon-reload && systemctl --user enable --now hermes-dashboard.service
+systemctl --user daemon-reload
+systemctl --user enable hermes-dashboard.service    # enable, NOT --now: no auth provider yet
 ```
 
-**Completion:** poll the address the unit actually binds — don't sleep a fixed 6s,
-startup takes ~10s — `curl -s http://<TAILNET_IP>:9119/api/status` → JSON with
-`"auth_required": true` and `"auth_providers": ["basic"]` (`127.0.0.1:9119` refuses:
-the service is not listening there).
+The unit refuses a non-loopback bind without a working auth provider, so `--now` before
+the password hash exists would crash-loop; the password step's restart starts it.
 
 HUMAN — the password. Run this **after the unit exists** (the script restarts the unit;
-with no unit present it would start a tmux copy that races `enable --now` for port 9119).
+with no unit present it would start a tmux copy that races the unit for port 9119).
 It is stored only as a `scrypt$n$r$p$salt$dk` hash: copy
 `scripts/reset-dashboard-password.py` (shipped in this skill) to the host and run it
 over `ssh -t` with `DASHBOARD_HOST=<TAILNET_IP> DASHBOARD_USER=<username>` in the
 environment — the user types the password into the hidden prompt, the script writes
 `dashboard.basic_auth.password_hash` via `hermes config set`, restarts the dashboard,
 and proves itself with a real login POST. Never type or accept a password in chat.
+
+**Completion:** poll the binding address — don't sleep a fixed 6s, startup takes ~10s —
+`curl -s http://<TAILNET_IP>:9119/api/status` → JSON with `"auth_required": true` and
+`"auth_providers": ["basic"]` (`127.0.0.1:9119` refuses: the service is not listening there).
 
 HUMAN — the phone. Install **Tailscale** and **Hermes Conduit** from the App Store.
 Join the tailnet (custom coordination server = `https://<SUBDOMAIN>.<DOMAIN>`, after
