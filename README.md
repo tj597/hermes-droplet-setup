@@ -18,9 +18,10 @@ behind each step.
 
 | File | What it is |
 |---|---|
-| [`hermes-droplet-setup.md`](https://github.com/tj597/hermes-droplet-setup/blob/main/hermes-droplet-setup.md) | The human-readable guide — 13 parts (0–12, incl. 8.5) plus appendices. |
+| [`hermes-droplet-setup.md`](https://github.com/tj597/hermes-droplet-setup/blob/main/hermes-droplet-setup.md) | The human-readable guide — Parts 0–12 plus Part 8.5 (14 sections), plus appendices. |
 | [`skills/devops/hermes-droplet-provisioning/SKILL.md`](https://github.com/tj597/hermes-droplet-setup/blob/main/skills/devops/hermes-droplet-provisioning/SKILL.md) | The agent-executable runbook. |
 | [`skills/devops/hermes-droplet-provisioning/scripts/add-env-secret.sh`](https://github.com/tj597/hermes-droplet-setup/blob/main/skills/devops/hermes-droplet-provisioning/scripts/add-env-secret.sh) | Hidden-prompt secret writer — keeps secrets out of shell history and chat. |
+| [`skills/devops/hermes-droplet-provisioning/scripts/reset-dashboard-password.py`](https://github.com/tj597/hermes-droplet-setup/blob/main/skills/devops/hermes-droplet-provisioning/scripts/reset-dashboard-password.py) | Dashboard password reset — hidden prompt, scrypt hash, restarts and proves the login. |
 | [`README.md`](https://github.com/tj597/hermes-droplet-setup/blob/main/README.md) | This file. |
 | [`LICENSE`](https://github.com/tj597/hermes-droplet-setup/blob/main/LICENSE) | MIT. |
 | [`.gitignore`](https://github.com/tj597/hermes-droplet-setup/blob/main/.gitignore) | Blocks `.env`, `*.bak.*`, and Hermes state files. |
