@@ -1,8 +1,8 @@
 # Hermes droplet — setup guide + agent runbook
 
 Stand up an always-on Hermes agent on a DigitalOcean droplet, reachable from a browser
-and the Hermex iPhone app over a self-hosted Tailscale network (Headscale). The agent
-UI is never exposed publicly.
+and the Hermes Conduit iPhone app over a self-hosted Tailscale network (Headscale). The
+agent UI is never exposed publicly.
 
 Two artifacts, two audiences:
 
@@ -18,7 +18,7 @@ behind each step.
 
 | File | What it is |
 |---|---|
-| [`hermes-droplet-setup.md`](https://github.com/tj597/hermes-droplet-setup/blob/main/hermes-droplet-setup.md) | The human-readable guide — 12 parts plus appendices. |
+| [`hermes-droplet-setup.md`](https://github.com/tj597/hermes-droplet-setup/blob/main/hermes-droplet-setup.md) | The human-readable guide — 13 parts (0–12, incl. 8.5) plus appendices. |
 | [`skills/devops/hermes-droplet-provisioning/SKILL.md`](https://github.com/tj597/hermes-droplet-setup/blob/main/skills/devops/hermes-droplet-provisioning/SKILL.md) | The agent-executable runbook. |
 | [`skills/devops/hermes-droplet-provisioning/scripts/add-env-secret.sh`](https://github.com/tj597/hermes-droplet-setup/blob/main/skills/devops/hermes-droplet-provisioning/scripts/add-env-secret.sh) | Hidden-prompt secret writer — keeps secrets out of shell history and chat. |
 | [`README.md`](https://github.com/tj597/hermes-droplet-setup/blob/main/README.md) | This file. |
@@ -43,24 +43,26 @@ The skill tags every step `AGENT` / `HUMAN` / `CHECKPOINT`:
 - **AGENT** — it executes and verifies (droplet, firewall, hardening, swap, installs,
   Headscale, Caddy, systemd, verification).
 - **HUMAN** — needs you: creating the DigitalOcean Model Access Key and PAT, entering
-  secrets, choosing a region, the Tailscale login, pairing Hermex.
+  secrets, choosing a region, the Tailscale login, pairing Hermes Conduit.
 - **CHECKPOINT** — ends its turn. The first is the MCP restart: MCP servers load only at
   session start, so it configures them, asks you to restart Hermes, and stops.
 
 It is **not unattended**. Expect to supply credentials and make choices at marked points.
 
-## Phone setup (Hermex)
+## Phone setup (Hermes Conduit)
 
 Part 11 of the [guide](https://github.com/tj597/hermes-droplet-setup/blob/main/hermes-droplet-setup.md),
 step 12 of the [skill](https://github.com/tj597/hermes-droplet-setup/blob/main/skills/devops/hermes-droplet-provisioning/SKILL.md).
 Two App Store apps are required:
 
 - **Tailscale** — the WireGuard client.
-- **Hermex** — a native third-party iPhone/iPad client for `hermes-webui`
-  (https://hermexapp.com/), not affiliated with the upstream project.
+- **Hermes Conduit** — a free, open-source iPhone/iPad/Apple Watch client
+  (https://hermesconduit.app), not affiliated with Nous Research or Apple.
 
-The stock iOS Tailscale app points at Tailscale's own control server, so it must be
-re-pointed at your Headscale before it can reach the droplet.
+Conduit signs in to the built-in Hermes dashboard (`hermes dashboard`, port 9119) rather
+than hermes-webui, which remains the browser surface. The stock iOS Tailscale app points
+at Tailscale's own control server, so it must be re-pointed at your Headscale before it
+can reach the droplet.
 
 ## Security note
 

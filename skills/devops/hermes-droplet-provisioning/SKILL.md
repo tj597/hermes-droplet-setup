@@ -7,7 +7,7 @@ license: MIT
 platforms: [linux, macos]
 metadata:
   hermes:
-    tags: [hermes, droplet, digitalocean, hermes-webui, headscale, tailscale, provisioning, runbook]
+    tags: [hermes, droplet, digitalocean, hermes-webui, hermes-conduit, dashboard, headscale, tailscale, provisioning, runbook]
     related_skills: [hermes-webui-remote-access, hermes-droplet-audit, hermes-agent]
 ---
 
@@ -359,25 +359,77 @@ hermes config set providers.inference-do-ai-run.key_env HERMES_CUSTOM_INFERENCE_
 `agent.reasoning_effort` value `medium` with HTTP 400 (valid: `low high xhigh max`).
 Set `hermes config set agent.reasoning_effort high` for that model.
 
-### 12. HUMAN — hook up the phone (Hermex)
+### 12. AGENT + HUMAN — hook up the phone (Hermes Conduit)
 
-Two App Store apps: **Tailscale** (the WireGuard client) and **Hermex** — a native
-third-party client for hermes-webui (`https://hermexapp.com/`, App Store id 6767006319,
-not affiliated with upstream). Hermex drives the same hermes-webui server from step 10.
+The phone client is **Hermes Conduit** (App Store id 6790977764, `https://hermesconduit.app`,
+MIT, independent — not affiliated with Nous Research or Apple) and it signs in to the
+**built-in Hermes dashboard** (`hermes dashboard`, port 9119) — **not hermes-webui**.
+Keep the webui from step 10 for browser use. Requires Hermes Agent ≥ 0.22.3.
 
-**The stock iOS Tailscale app points at Tailscale's control server — re-point it at your
-Headscale.** Do this after step 9 so Headscale is live to answer the login:
+AGENT — dashboard config (never hand-edit `config.yaml`):
 
-1. Tailscale → profile icon (top-right) → **Settings**.
-2. Not signed in to any other tailnet → tap **Log in**; otherwise tap the signed-in user.
-3. Menu (top-right) → **Use a custom coordination server**.
-4. Enter `https://<SUBDOMAIN>.<DOMAIN>` → **Log in**.
+```bash
+hermes config set dashboard.public_url http://<TAILNET_IP>:9119   # EXACTLY what the phone types
+hermes config set dashboard.basic_auth.username <username>
+hermes config set dashboard.basic_auth.secret <32+ random bytes>
+hermes plugins install kaishi00/hermes-conduit-notifier --enable   # encrypted push notifications
+```
 
-Confirm the phone appears in `sudo headscale nodes list`. Then pair Hermex: with
-Tailscale **connected**, enter `http://<TAILNET_IP>:8787` + the `HERMES_WEBUI_PASSWORD`.
-Use the raw tailnet IP — `--accept-dns=false` means Headscale hands out no hostnames.
-A wrong password presents as an *unreachable server*: it is the #1 failure and looks
-like a network bug, so check the password before debugging the tailnet.
+HUMAN — the password. It is stored only as a `scrypt$n$r$p$salt$dk` hash. Copy
+`scripts/reset-dashboard-password.py` (from the `hermes-webui-remote-access` skill) to
+the host and run it over `ssh -t` — the user types the password into the hidden prompt,
+the script writes `dashboard.basic_auth.password_hash` via `hermes config set`,
+restarts the dashboard, and proves itself with a real login POST. Never type or accept
+a password in chat.
+
+AGENT — systemd user unit `~/.config/systemd/user/hermes-dashboard.service` (the
+absolute `ExecStart` path matters — a non-interactive SSH login has no `~/.local/bin`
+on PATH):
+
+```ini
+[Unit]
+Description=Hermes dashboard (phone access)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=%h
+Environment=PATH=%h/.local/bin:%h/.hermes/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/hermes dashboard --no-open --host <TAILNET_IP> --port 9119
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+systemctl --user daemon-reload && systemctl --user enable --now hermes-dashboard.service
+```
+
+**Completion:** poll — don't sleep a fixed 6s, startup takes ~10s —
+`curl -s http://127.0.0.1:9119/api/status` → JSON with `"auth_required": true` and
+`"auth_providers": ["basic"]`.
+
+HUMAN — the phone. Install **Tailscale** and **Hermes Conduit** from the App Store.
+Join the tailnet (custom coordination server = `https://<SUBDOMAIN>.<DOMAIN>`, after
+step 9 so Headscale is live; confirm the phone in `sudo headscale nodes list`). Then in
+Conduit sign in with `http://<TAILNET_IP>:9119` + username + password. Plain `http://`
+is correct on the tailnet (`https://` against the plain-HTTP 9119 listener fails with
+`SSL: WRONG_VERSION_NUMBER`); `dashboard.public_url` must match the typed address
+scheme + host exactly or the dashboard answers `400 Invalid Host header`.
+
+If Conduit says "…isn't a Hermes dashboard", that error fires **before** credentials
+are checked and also covers transport failures: `tailscale status` on the host (is the
+phone's node online?) → open `http://<TAILNET_IP>:9119/api/status` in iPhone Safari →
+only then suspect the address or the app. Never reset the password in response to it.
+
+*(Hermex 1.x paired directly with hermes-webui at `http://<TAILNET_IP>:8787` — still
+supported by that project, but Conduit + the dashboard is the current path.)*
 
 ## Pitfalls
 
