@@ -12,10 +12,10 @@ Hermes install on their own machine. Commands assume macOS or Linux locally.
 ```
    YOUR LAPTOP (control plane)                 DIGITALOCEAN DROPLET (data plane)
    ┌───────────────────────────┐               ┌──────────────────────────────────┐
-   │ Hermes desktop app        │               │ Hermes agent (installed here)    │
+   │  Hermes desktop app       │               │  Hermes agent (installed here)   │
    │  ├ DO MCP  (account mgmt) │  SSH/tailnet  │  ├ inference key ONLY            │
    │  ├ Porkbun MCP (DNS)      │ ────────────► │  ├ hermes-webui  :8787 (0.0.0.0) │
-   │  ├ dashboard   :9119 (tailnet)   │
+   │                           │               │  ├ dashboard    :9119 (tailnet)  │
    │  └ DO PAT, Porkbun keys   │               │  ├ Headscale   127.0.0.1:8080    │
    │                           │               │  └ Caddy        :443 (TLS)       │
    └───────────────────────────┘               └──────────────────────────────────┘
