@@ -196,9 +196,12 @@ issuance in step 8 depends on it, so wait for propagation.
 ### 8. AGENT — Headscale (self-hosted Tailscale) + Caddy
 
 ```bash
-ssh deploy@<DROPLET_IP> 'cd /tmp && \
-  wget -q https://github.com/juanfont/headscale/releases/download/v0.29.3/headscale_0.29.3_linux_amd64.deb && \
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ./headscale_0.29.3_linux_amd64.deb'
+HS_VER=$(curl -s https://api.github.com/repos/juanfont/headscale/releases/latest | \
+  python3 -c 'import json,sys;print(json.load(sys.stdin)["tag_name"].lstrip("v"))')
+ssh deploy@<DROPLET_IP> "cd /tmp && \
+  wget -q https://github.com/juanfont/headscale/releases/download/v${HS_VER}/headscale_${HS_VER}_linux_amd64.deb && \
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ./headscale_${HS_VER}_linux_amd64.deb && \
+  headscale version | head -1"
 ```
 
 `/etc/headscale/config.yaml`: `server_url: https://<SUBDOMAIN>.<DOMAIN>`,
