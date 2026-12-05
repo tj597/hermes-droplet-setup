@@ -85,6 +85,13 @@ printf 'DIGITALOCEAN_API_TOKEN=%s\n' 'dop_v1_REPLACE_ME' >> ~/.hermes/.env
 chmod 600 ~/.hermes/.env
 ```
 
+Or keep the token out of shell history entirely with the hidden-prompt script that
+ships with this repo's skill:
+
+```bash
+bash skills/devops/hermes-droplet-provisioning/scripts/add-env-secret.sh DIGITALOCEAN_API_TOKEN
+```
+
 ```bash
 # Porkbun MCP — 96 tools: domains, DNS, transfers, SSL
 hermes config set mcp_servers.porkbun.command npx
@@ -109,10 +116,10 @@ Have an SSH public key ready (e.g. generated in Bitwarden or `ssh-keygen -t ed25
 
 Via the DO MCP, in order:
 
-1. `key-create` — upload the **public** key.
-2. `droplet-create` — image `ubuntu-24-04-x64`, size `s-1vcpu-2gb` (or `s-1vcpu-1gb`),
+1. `key_create` — upload the **public** key.
+2. `droplet_create` — image `ubuntu-24-04-x64`, size `s-1vcpu-2gb` (or `s-1vcpu-1gb`),
    region `<REGION>`, with that key, backups **on**.
-3. `firewall-create` — name it (e.g. `hermes-firewall`), inbound **TCP 22 only**,
+3. `firewall_create` — name it (e.g. `hermes-firewall`), inbound **TCP 22 only**,
    outbound all; attach the droplet.
 
 That SSH-only firewall is deliberate: everything else gets opened only when a
@@ -159,17 +166,23 @@ ssh -i ~/.ssh/<your_key> deploy@<DROPLET_IP> 'sudo -n whoami'
 # → root
 ```
 
-Then install fail2ban and keep the OS patched:
+Then install fail2ban, pin the policy this guide assumes, and keep the OS patched:
 
 ```bash
 sudo apt-get update && sudo apt-get -y upgrade
 sudo apt-get -y install fail2ban
+sudo tee /etc/fail2ban/jail.local >/dev/null <<'EOF'
+[sshd]
+maxretry = 4
+bantime = 1h
+EOF
 sudo systemctl enable --now fail2ban
+sudo systemctl restart fail2ban
 ```
 
-> fail2ban default is aggressive-ish; this build used `maxretry 4 / bantime 3600s`
-> on port 22. Worst case, four wrong usernames buys an hour of lockout — and only on
-> port 22, since 80/443 are unaffected. Keep your key safe.
+> fail2ban is set to `maxretry 4 / bantime 1h` on port 22. Worst case, four wrong
+> usernames buys an hour of lockout — and only on port 22, since 80/443 are
+> unaffected. Keep your key safe.
 
 ---
 
@@ -267,7 +280,7 @@ sudo systemctl enable headscale caddy
 ```
 
 **Now open the firewall** — inbound TCP **80 and 443** (80 for the ACME challenge,
-443 for TLS). Do it via the DO MCP (`firewall-add-rules`) so the rule state stays
+443 for TLS). Do it via the DO MCP (`firewall_add_rules`) so the rule state stays
 visible in the API. Confirm 8787 is **not** in the rules.
 
 Create your Headscale user and confirm it's live:
@@ -291,6 +304,10 @@ login server points at your Headscale.
 # On the droplet: mint a key (reusable, short expiry)
 KEY=$(sudo headscale preauthkeys create --user <USER_ID> --reusable --expiration 24h | tail -1)
 ```
+
+`$KEY` lives only in that droplet shell. The macOS GUI join pastes the key by hand;
+for a **CLI client on another Linux machine**, copy the printed key and set
+`KEY=<paste>` there before running the join command.
 
 Join each device:
 
@@ -345,7 +362,7 @@ ssh deploy@<TAILNET_IP> 'echo tailnet-ssh-ok'   # → tailnet-ssh-ok
 If that fails, do **not** proceed to step 3 — fix the tailnet first, or you can lock
 yourself out of the box entirely.
 
-**3. Remove TCP 22 from the DO cloud firewall** (DO MCP, `firewall-remove-rules`).
+**3. Remove TCP 22 from the DO cloud firewall** (DO MCP, `firewall_remove_rules`).
 Keep inbound 80/443 only, and confirm 8787 is not in the rules. From now on, manage
 the droplet with `ssh deploy@<TAILNET_IP>`.
 
@@ -357,7 +374,7 @@ The web UI is a **separate** project (third-party, MIT) that drives the agent al
 installed on the droplet. It is not part of the Hermes agent install.
 
 ```bash
-ssh -i ~/.ssh/<your_key> deploy@<DROPLET_IP> 'export PATH="$HOME/.local/bin:$HOME/.hermes/bin:$PATH"; \
+ssh -i ~/.ssh/<your_key> deploy@<TAILNET_IP> 'export PATH="$HOME/.local/bin:$HOME/.hermes/bin:$PATH"; \
   git clone https://github.com/nesquena/hermes-webui.git ~/hermes-webui && \
   cd ~/hermes-webui && python3 bootstrap.py 8787 --host 0.0.0.0 --no-browser --skip-agent-install'
 ```
@@ -377,6 +394,16 @@ PY=$(ls -1d ~/.hermes/tools/python-3.14*/bin/python3 | tail -1)   # newest store
 ```
 
 (`mcp` is only needed if you plan to run MCP servers on the droplet; harmless otherwise.)
+
+That first `bootstrap.py` run also **started a detached server on 8787** — without
+`--foreground` it spawns a child and exits. Kill that orphan before enabling the unit,
+or the unit's `--foreground` process hits a bound port and loops (this is the
+kill-by-port idiom from Appendix B):
+
+```bash
+PID=$(sudo ss -tlnp | grep ':8787' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)
+[ -n "$PID" ] && sudo kill "$PID"
+```
 
 Create `~/.hermes/webui.env` (chmod 600). **Avoid spaces, quotes, and backslashes in
 the password** — it's parsed as a systemd `EnvironmentFile`:
@@ -421,6 +448,7 @@ WantedBy=default.target
 ```
 
 ```bash
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
 systemctl --user daemon-reload
 systemctl --user enable --now hermes-webui.service
 sudo loginctl enable-linger deploy      # REQUIRED — else it dies at logout, never starts at boot
@@ -499,19 +527,22 @@ Install two App Store apps:
 export PATH="$HOME/.local/bin:$HOME/.hermes/bin:$PATH"
 hermes config set dashboard.public_url http://<TAILNET_IP>:9119   # EXACTLY what the phone types
 hermes config set dashboard.basic_auth.username <username>
-hermes config set dashboard.basic_auth.password_hash <scrypt hash — set via the reset script, never plaintext>
 hermes config set dashboard.basic_auth.secret <32+ random bytes>
 hermes plugins install kaishi00/hermes-conduit-notifier --enable   # encrypted push notifications
 ```
 
-The password hash is a `scrypt$n$r$p$salt$dk` string, not a plaintext password. The
-easiest correct path is the reset script from the `hermes-webui-remote-access` skill
-(`scripts/reset-dashboard-password.py`) copied to the host and run over `ssh -t` — it
-prompts twice, writes the hash with `hermes config set`, restarts the service, and
-proves itself with a real login POST:
+The password is **not** set here. It is stored only as a `scrypt$n$r$p$salt$dk` hash,
+never plaintext — the reset script shipped in this repo
+(`skills/devops/hermes-droplet-provisioning/scripts/reset-dashboard-password.py`) is the
+only thing that should write it. Copy it over and run it with a TTY — it prompts twice,
+writes the hash with `hermes config set`, restarts the dashboard, and proves itself with
+a real login POST:
 
 ```bash
-ssh -t deploy@<TAILNET_IP> 'bash ~/reset-dashboard-password.py'
+scp skills/devops/hermes-droplet-provisioning/scripts/reset-dashboard-password.py \
+  deploy@<TAILNET_IP>:~/reset-dashboard-password.py
+ssh -t deploy@<TAILNET_IP> 'DASHBOARD_HOST=<TAILNET_IP> DASHBOARD_USER=<username> \
+  python3 ~/reset-dashboard-password.py'
 ```
 
 A non-loopback bind without a working auth provider refuses to start, and `--insecure`
@@ -548,8 +579,10 @@ systemctl --user daemon-reload && systemctl --user enable --now hermes-dashboard
 
 The absolute `ExecStart` path matters — a non-interactive SSH login has no
 `~/.local/bin` on PATH, and a `tmux`-launched dashboard dies at reboot. Startup takes
-~10s; poll `curl -s http://127.0.0.1:9119/api/status` rather than sleeping a fixed 6s
-(which reports a false failure).
+~10s; poll the address the unit actually binds —
+`curl -s http://<TAILNET_IP>:9119/api/status` — rather than sleeping a fixed 6s (which
+reports a false failure). `127.0.0.1:9119` will *refuse*: the service is not listening
+there.
 
 **11c. Join the tailnet on iOS.** The stock Tailscale app points at Tailscale's own
 control server by default — you must re-point it at your Headscale:
@@ -605,7 +638,9 @@ curl -s http://<TAILNET_IP>:9119/api/status | \
   python3 -c 'import json,sys;d=json.load(sys.stdin);print(d["auth_required"], d["auth_providers"])'
 # → True ['basic']
 
-# 6. Real dashboard login POST — the only credential proof
+# 6. Real dashboard login POST — the only credential proof. NOTE: this puts the
+#    password in shell history; the reset script already proves the login, so run
+#    this only if you set the hash some other way.
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://<TAILNET_IP>:9119/auth/password-login \
   -H 'Content-Type: application/json' \
   -d '{"provider":"basic","username":"<user>","password":"<pw>","next":""}'
@@ -655,9 +690,12 @@ verification — a live agent turn, not just `/health`.
 - **Update the agent:** `hermes update` on the droplet — but do it **without** a shell
   `timeout` wrapper (a timeout can kill `npm ci` mid-install). Detach it and tail a log:
   ```bash
-  ssh deploy@<TAILNET_IP> 'setsid nohup bash -c "exec hermes update" > /tmp/hupd.log 2>&1 < /dev/null &'
+  ssh deploy@<TAILNET_IP> 'setsid nohup bash -c "export PATH=\$HOME/.local/bin:\$HOME/.hermes/bin:\$PATH; exec hermes update" > /tmp/hupd.log 2>&1 < /dev/null &'
   ssh deploy@<TAILNET_IP> 'tail -20 /tmp/hupd.log'
   ```
+
+  (The `PATH` export is required: a non-interactive SSH login has no `~/.local/bin`,
+  so a bare `exec hermes update` dies with `hermes: command not found`.)
 - **Never pipe a long remote command through `tail`** — it buffers until exit, giving
   you zero visibility while it runs.
 - **Re-verify after every update:** `/health`, then a live `hermes -z` turn.
