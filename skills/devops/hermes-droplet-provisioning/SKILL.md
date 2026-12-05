@@ -275,9 +275,21 @@ git clone https://github.com/nesquena/hermes-webui.git ~/hermes-webui
 cd ~/hermes-webui && python3 bootstrap.py 8787 --host 0.0.0.0 --no-browser --skip-agent-install
 ```
 
+Before first start, install the store-python deps — their absence is the Pitfalls
+crash loop below, and doing it upfront is cheaper:
+
+```bash
+sudo apt-get -y install python3.12-venv
+UV=$(ls -1d ~/.hermes/tools/uv-*/uv | head -1)
+PY=$(ls -1d ~/.hermes/tools/python-3.14*/bin/python3 | tail -1)
+"$UV" pip install --system --python "$PY" pyyaml cryptography mcp
+```
+
 Write `~/.hermes/webui.env` (chmod 600): `HERMES_WEBUI_HOST=0.0.0.0`,
 `HERMES_WEBUI_PORT=8787`, `HERMES_WEBUI_PASSWORD=<from intake>`,
-`HERMES_WEBUI_AGENT_CACHE_MAX=2`.
+`HERMES_WEBUI_AGENT_CACHE_MAX=2`, and `HERMES_WEBUI_PYTHON=$PY` — spelled ending in
+exactly `python3` (`python3.14` or a symlink alias re-execs under `-I`, losing
+`PYTHONPATH` → the `ModuleNotFoundError: No module named 'api'` loop).
 
 The cache cap is the dominant memory lever — default is **25** warm agents, each pinning
 a full transcript; on 1 GB set it to **2**.

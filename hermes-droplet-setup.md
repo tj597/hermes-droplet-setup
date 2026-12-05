@@ -364,6 +364,18 @@ ssh -i ~/.ssh/<your_key> deploy@<DROPLET_IP> 'export PATH="$HOME/.local/bin:$HOM
   **tailnet is the only way in**.
 - `--skip-agent-install` — "the agent is already here, don't run the installer."
 
+Before first start, three things this build proved mandatory — skip them and you get
+the Appendix B crash loop; doing them now is cheaper:
+
+```bash
+sudo apt-get -y install python3.12-venv          # bootstrap's local .venv fallback needs ensurepip
+UV=$(ls -1d ~/.hermes/tools/uv-*/uv | head -1)
+PY=$(ls -1d ~/.hermes/tools/python-3.14*/bin/python3 | tail -1)   # newest store-python generation
+"$UV" pip install --system --python "$PY" pyyaml cryptography mcp
+```
+
+(`mcp` is only needed if you plan to run MCP servers on the droplet; harmless otherwise.)
+
 Create `~/.hermes/webui.env` (chmod 600). **Avoid spaces, quotes, and backslashes in
 the password** — it's parsed as a systemd `EnvironmentFile`:
 
@@ -372,7 +384,12 @@ HERMES_WEBUI_HOST=0.0.0.0
 HERMES_WEBUI_PORT=8787
 HERMES_WEBUI_PASSWORD=<a-strong-url-safe-password>
 HERMES_WEBUI_AGENT_CACHE_MAX=2
+HERMES_WEBUI_PYTHON=<the $PY path above, ending in /bin/python3>
 ```
+
+The `HERMES_WEBUI_PYTHON` spelling must end in exactly `python3` — `python3.14` or a
+symlink alias makes the launcher re-exec under `-I` and lose `PYTHONPATH` (the
+`ModuleNotFoundError: No module named 'api'` loop).
 
 `HERMES_WEBUI_AGENT_CACHE_MAX` is the big memory lever — it defaults to **25** warm
 agent instances, each pinning a full transcript. On 1 GB set it to **2** (or 1).
