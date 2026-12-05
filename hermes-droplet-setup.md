@@ -116,6 +116,8 @@ Via the DO MCP, in order:
 
 That SSH-only firewall is deliberate: everything else gets opened only when a
 service genuinely needs it, and the agent UI port (8787) **stays closed forever**.
+And once the tailnet is up (Part 8.5), TCP 22 comes back *out* — the droplet ends
+with inbound 80/443 only and no public SSH at all.
 
 Save the droplet IP as `<DROPLET_IP>`, and note the droplet ID.
 
@@ -309,6 +311,41 @@ coordination server" flow — see Part 11). Verify from a client, not the server
 ```bash
 tailscale ping <other-node>     # confirms the WireGuard path
 ```
+
+---
+
+## Part 8.5 — Close public SSH, switch management to the tailnet
+
+Once your laptop is on the tailnet, the droplet no longer needs any public SSH.
+Everything after this point happens over `100.64.0.x` addresses, and the droplet ends
+up with two firewall layers: the DO cloud firewall (public side) and `ufw` (host side).
+
+**1. Add the host firewall** — default deny inbound, tailnet-wide trust:
+
+```bash
+ssh -i ~/.ssh/<your_key> deploy@<DROPLET_IP> 'sudo ufw default deny incoming && \
+  sudo ufw allow in on tailscale0 && sudo ufw allow 80,443/tcp && \
+  sudo ufw allow 443/udp && sudo ufw allow 41641/udp && sudo ufw allow 8787/tcp && \
+  sudo ufw enable && sudo ufw status numbered'
+```
+
+Port map: `443/udp` is Caddy's HTTP/3 listener, `41641/udp` is Tailscale's
+direct-connection port, `8787` is the WebUI. Note that ufw allows 8787 from any
+interface — that is safe only because the DO cloud firewall blocks the public
+internet; tailnet traffic rides the `tailscale0` allow-all rule.
+
+**2. Verify the tailnet SSH path BEFORE cutting public SSH** — from the laptop:
+
+```bash
+ssh deploy@<TAILNET_IP> 'echo tailnet-ssh-ok'   # → tailnet-ssh-ok
+```
+
+If that fails, do **not** proceed to step 3 — fix the tailnet first, or you can lock
+yourself out of the box entirely.
+
+**3. Remove TCP 22 from the DO cloud firewall** (DO MCP, `firewall-remove-rules`).
+Keep inbound 80/443 only, and confirm 8787 is not in the rules. From now on, manage
+the droplet with `ssh deploy@<TAILNET_IP>`.
 
 ---
 

@@ -125,7 +125,8 @@ Verify the MCP is live first (`hermes mcp test digitalocean`), then via MCP tool
 **Completion:** `droplet_get` returns `active` with a public IPv4. Record `DROPLET_IP`.
 
 The SSH-only firewall is deliberate. Everything else opens only when a service needs it,
-and the agent UI port (8787) **stays closed forever**.
+and the agent UI port (8787) **stays closed forever**. And once the tailnet is up (step 9b),
+TCP 22 comes back *out* — the droplet ends with inbound 80/443 only and no public SSH.
 
 ### 4. HUMAN-confirmed — first login and hardening
 
@@ -246,6 +247,24 @@ Order: **laptop first** (first admin node), then the **droplet itself**, then th
 **iPhone** — the iOS app needs its own "custom coordination server" flow (step 12).
 **Completion:** `tailscale ping` between two nodes succeeds from a client, not the server.
 Record the droplet's `TAILNET_IP`.
+
+### 9b. AGENT — close public SSH, switch management to the tailnet
+
+```bash
+ssh deploy@<DROPLET_IP> 'sudo ufw default deny incoming && \
+  sudo ufw allow in on tailscale0 && sudo ufw allow 80,443/tcp && \
+  sudo ufw allow 443/udp && sudo ufw allow 41641/udp && sudo ufw allow 8787/tcp && \
+  sudo ufw enable && sudo ufw status numbered'
+```
+
+Completion gates, in this order:
+
+1. From the laptop: `ssh deploy@<TAILNET_IP> 'echo tailnet-ssh-ok'` → `tailnet-ssh-ok`.
+   If it fails, **STOP** — fix the tailnet before touching the cloud firewall, or the
+   box becomes unreachable to fix.
+2. Via the DO MCP (`firewall_remove_rules`), remove the inbound TCP 22 rule. Keep
+   80/443 only; confirm 8787 is NOT present (`firewall_get` shows inbound = 80/443).
+3. All later steps SSH to `deploy@<TAILNET_IP>` instead of the public IP.
 
 ### 10. AGENT — install hermes-webui
 
