@@ -69,9 +69,12 @@ provisioning by conversation, and the Porkbun MCP so you can create the DNS reco
 ```bash
 # DigitalOcean MCP — apps,droplets,accounts,networking gives you droplet/key/firewall tools
 hermes config set mcp_servers.digitalocean.command npx
-hermes config set mcp_servers.digitalocean.args '["-y","@digitalocean/mcp","--services","apps,droplets,accounts,networking"]'
+hermes config set mcp_servers.digitalocean.args '["-y","@digitalocean/mcp@1.0.70","--services","apps,droplets,accounts,networking"]'
 hermes config set mcp_servers.digitalocean.enabled true
 ```
+
+> Pin `@1.0.70` — MCP 1.1.0+ ships malformed networking tools. Unpinning later will
+> silently break `firewall-*` calls.
 
 Put the token in the environment file (never inline in a chat message — see
 Appendix A on redaction):

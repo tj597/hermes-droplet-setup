@@ -67,7 +67,9 @@ Two **different** DigitalOcean credentials — never conflate them (an inference
 MCP servers (agent installs, then a CHECKPOINT — MCP tools load only at session start,
 and there is **no `hermes mcp reload`**):
 
-- `digitalocean` — `npx -y @digitalocean/mcp --services apps,droplets,accounts,networking`
+- `digitalocean` — `npx -y @digitalocean/mcp@1.0.70 --services apps,droplets,accounts,networking`
+  (pin `@1.0.70`: MCP 1.1.0+ ships malformed networking tools and silently breaks
+  `firewall-*` calls)
 - `porkbun` — `npx -y @porkbunllc/mcp-server` (only if DNS is on Porkbun)
 
 Secrets live in `~/.hermes/.env` only. Use `scripts/add-env-secret.sh` — never inline a
@@ -94,7 +96,7 @@ them up front, then confirm them back in one block:
 
 ```bash
 hermes config set mcp_servers.digitalocean.command npx
-hermes config set mcp_servers.digitalocean.args '["-y","@digitalocean/mcp","--services","apps,droplets,accounts,networking"]'
+hermes config set mcp_servers.digitalocean.args '["-y","@digitalocean/mcp@1.0.70","--services","apps,droplets,accounts,networking"]'
 hermes config set mcp_servers.digitalocean.enabled true
 hermes config set mcp_servers.porkbun.command npx
 hermes config set mcp_servers.porkbun.args '["-y","@porkbunllc/mcp-server"]'
