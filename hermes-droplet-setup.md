@@ -1,7 +1,7 @@
 # Hosting Hermes on a DigitalOcean droplet + Hermes WebUI
 
 A from-scratch guide to standing up an always-on Hermes agent on a DigitalOcean
-droplet, reachable from a browser and the Hermex iPhone app over a self-hosted
+droplet, reachable from a browser and the Hermes Conduit iPhone app over a self-hosted
 Tailscale network (Headscale). No public exposure of the agent UI.
 
 **Audience:** someone with a DigitalOcean account, a domain they control, and a
@@ -20,7 +20,7 @@ Hermes install on their own machine. Commands assume macOS or Linux locally.
    └───────────────────────────┘               └──────────────────────────────────┘
                                                           ▲ WireGuard (tailnet)
                                                           │  100.64.0.x
-                                              iPhone (Hermex) · laptop browser
+                                              iPhone (Conduit) · laptop browser
 ```
 
 Credential rule: **account-wide credentials stay on your laptop; the droplet
